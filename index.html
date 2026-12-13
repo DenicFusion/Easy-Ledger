@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Easy Ledger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16a34a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Easy Ledger">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); color-scheme: light; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  html, body { background: #fff; color: #14201a; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  input { font-family: inherit; }
+  input::placeholder { color: #9aa5a0; }
+  .num { font-variant-numeric: tabular-nums; }
+  button:active { transform: scale(.98); }
+  button:focus-visible, input:focus-visible { outline: 3px solid #16a34a55; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { useState, useEffect, useRef, useMemo } = React;
+const html = htm.bind(React.createElement);
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+const todayStr = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const naira = n => '₦' + Math.round(Number(n) || 0).toLocaleString('en-US');
+const nplain = n => 'N' + Math.round(Number(n) || 0).toLocaleString('en-US');
+const digits = s => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+const prettyDate = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
+const blank = () => ({ id: null, customer: '', date: todayStr(), items: [], deds: [] });
+const calc = l => {
+  const sub = l.items.reduce((a, i) => a + i.price, 0);
+  const less = l.deds.reduce((a, d) => a + d.amount, 0);
+  return { sub, less, bal: sub - less };
+};
+const RX = /^(.*?)[\s\-:=]*(?:₦|n(?:aira)?\.?)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(?:naira|ngn|₦)?\s*$/i;
+const parseLine = s => {
+  const m = s.match(RX);
+  if (!m) return { name: s, price: 0 };
+  const p = Math.round(parseFloat(m[2].replace(/,/g, '')) * (m[3] ? 1000 : 1));
+  if (!(p > 0)) return { name: s, price: 0 };
+  return { name: m[1].trim(), price: p };
+};
+const read = (k, f) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : f; } catch (e) { return f; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+function shareText(l) {
+  const c = calc(l);
+  let t = `*EASY LEDGER*\n`;
+  if (l.customer) t += `Customer: ${l.customer}\n`;
+  t += `Date: ${prettyDate(l.date)}\n\n`;
+  l.items.forEach((i, n) => { t += `${n + 1}. ${i.name} - ${naira(i.price)}\n`; });
+  t += `\n*Sub-total: ${naira(c.sub)}*\n`;
+  if (l.deds.length) { t += 'Less:\n'; l.deds.forEach(d => { t += `- ${d.label}: -${naira(d.amount)}\n`; }); }
+  t += `\n*Balance Remaining: ${naira(c.bal)}*`;
+  return t;
+}
+
+async function makePdf(l, say) {
+  try {
+    const c = calc(l);
+    const doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+    let y = 60; const L = 48, R = 547;
+    const line = (a, b, bold, color) => {
+      if (y > 780) { doc.addPage(); y = 60; }
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setTextColor(...(color || [20, 32, 26]));
+      doc.text(String(a), L, y);
+      if (b !== undefined) doc.text(String(b), R, y, { align: 'right' });
+      y += 22;
+    };
+    doc.setFontSize(22); doc.setFont('helvetica', 'bold'); doc.text('Easy Ledger', L, y); y += 28;
+    doc.setFontSize(12);
+    if (l.customer) line('Customer: ' + l.customer);
+    line('Date: ' + prettyDate(l.date)); y += 8;
+    doc.setDrawColor(200); doc.line(L, y - 12, R, y - 12);
+    l.items.forEach((i, n) => line(`${n + 1}.  ${i.name}`, nplain(i.price)));
+    doc.line(L, y - 12, R, y - 12); y += 6;
+    line('Sub-total', nplain(c.sub), true, [22, 120, 60]);
+    if (l.deds.length) line('Less:', undefined, true, [200, 40, 40]);
+    l.deds.forEach(d => line('  - ' + d.label, '-' + nplain(d.amount), false, [200, 40, 40]));
+    y += 6; doc.setFontSize(15);
+    line('Balance Remaining', nplain(c.bal), true, c.bal >= 0 ? [22, 120, 60] : [200, 40, 40]);
+    const bytes = new Uint8Array(doc.output('arraybuffer'));
+    const name = ('ledger-' + (l.customer || 'customer').trim().replace(/[^a-z0-9]+/gi, '-') + '-' + l.date + '.pdf').toLowerCase();
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    say('PDF saved to your downloads');
+  } catch (e) { if (!e || e.code !== 'declined') say('Could not save the PDF. Try again.'); }
+}
+
+function Money({ value, onChange, placeholder, className }) {
+  return html`<input inputmode="numeric" value=${value ? value.toLocaleString('en-US') : ''} placeholder=${placeholder || '0'}
+    onChange=${e => onChange(digits(e.target.value))} class=${className} />`;
+}
+
+function Bulk({ kind, onAdd, onClose }) {
+  const isItems = kind === 'items';
+  const [text, setText] = useState('');
+  const [rows, setRows] = useState(null);
+  const arrange = () => setRows(text.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(s => ({ id: uid(), ...parseLine(s) })));
+  const upd = (id, p) => setRows(rows.map(r => r.id === id ? { ...r, ...p } : r));
+  const bad = rows ? rows.filter(r => !r.price).length : 0;
+  const total = rows ? rows.reduce((a, r) => a + r.price, 0) : 0;
+  return html`<div class="fixed inset-0 z-40 bg-white overflow-y-auto" style=${{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+    <div class="max-w-xl mx-auto px-4 py-4 pb-32">
+      <div class="flex items-center justify-between mb-3">
+        <div class="text-2xl font-extrabold">${isItems ? 'Paste Bulk List' : 'Paste Bulk Deductions'}</div>
+        <button onClick=${onClose} class="h-11 px-4 rounded-xl bg-neutral-100 font-extrabold">Close</button>
+      </div>
+      <textarea value=${text} onInput=${e => setText(e.target.value)} rows="9"
+        placeholder=${isItems ? 'Paste your list here... e.g. Jeans 18,000' : 'Paste your list here... e.g. Expenses 1200'}
+        class="w-full rounded-xl border border-neutral-300 p-4 text-lg font-semibold focus:border-green-600"></textarea>
+      <div class="grid grid-cols-3 gap-3 mt-3">
+        <button onClick=${arrange} class=${'col-span-2 h-16 rounded-2xl text-white text-lg font-extrabold ' + (isItems ? 'bg-green-600' : 'bg-red-600')}>Arrange & Add All</button>
+        <button onClick=${() => { setText(''); setRows(null); }} class="h-16 rounded-2xl border-2 border-neutral-300 text-lg font-extrabold">Clear</button>
+      </div>
+      ${rows && rows.length === 0 && html`<div class="py-6 text-center text-neutral-500 font-medium">Nothing to read yet. Paste a list with one item per line.</div>`}
+      ${rows && rows.length > 0 && html`<div class="mt-5">
+        <div class="flex items-baseline justify-between mb-2">
+          <div class="font-extrabold text-lg">${rows.length} lines found</div>
+          <div class=${'num font-extrabold text-xl ' + (isItems ? 'text-green-700' : 'text-red-600')}>${naira(total)}</div>
+        </div>
+        ${bad > 0 && html`<div class="rounded-xl bg-yellow-100 text-yellow-900 font-bold px-4 py-3 mb-2">${bad} ${bad === 1 ? 'line has' : 'lines have'} no price. Type the price or remove the line to continue.</div>`}
+        <div class="space-y-2">
+          ${rows.map(r => html`<div key=${r.id} class=${'rounded-xl p-2 ' + (r.price ? 'border border-neutral-200' : 'border-2 border-yellow-400 bg-yellow-50')}>
+            <div class="grid grid-cols-[1fr_6.5rem_2.5rem] gap-2 items-center">
+              <input value=${r.name} onInput=${e => upd(r.id, { name: e.target.value })} class="h-11 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-2 font-semibold" />
+              <${Money} value=${r.price} placeholder="Price" onChange=${v => upd(r.id, { price: v })} className="num h-11 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-2 text-right font-bold" />
+              <button aria-label="Remove line" onClick=${() => setRows(rows.filter(x => x.id !== r.id))} class="h-11 w-10 rounded-lg bg-red-50 text-red-600 font-extrabold">✕</button>
+            </div>
+            ${!r.price && html`<div class="text-sm font-bold text-yellow-800 px-1 pt-1">No price found on this line.</div>`}
+          </div>`)}
+        </div>
+      </div>`}
+    </div>
+    ${rows && rows.length > 0 && html`<div class="fixed bottom-0 inset-x-0 bg-white border-t border-neutral-200 p-4" style=${{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}>
+      <div class="max-w-xl mx-auto"><button disabled=${bad > 0} onClick=${() => onAdd(rows)}
+        class=${'w-full h-16 rounded-2xl text-xl font-extrabold ' + (bad > 0 ? 'bg-neutral-200 text-neutral-400' : (isItems ? 'bg-green-600 text-white' : 'bg-red-600 text-white'))}>Confirm & Add All</button></div>
+    </div>`}
+  </div>`;
+}
+
+function Editor({ ledger, setLedger, onSave, say, editing }) {
+  const nameRef = useRef(), priceRef = useRef();
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState(0);
+  const [dLabel, setDLabel] = useState('Expenses');
+  const [dAmt, setDAmt] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [bulk, setBulk] = useState(null);
+  const c = calc(ledger);
+  const set = patch => setLedger({ ...ledger, ...patch });
+
+  const addItem = () => {
+    if (!price) { say('Enter a price first'); priceRef.current && priceRef.current.focus(); return; }
+    set({ items: [...ledger.items, { id: uid(), name: name.trim() || 'Item', price }] });
+    setName(''); setPrice(0);
+    nameRef.current && nameRef.current.focus();
+  };
+  const addDed = () => {
+    if (!dAmt) { say('Enter an amount'); return; }
+    set({ deds: [...ledger.deds, { id: uid(), label: dLabel.trim() || 'Expenses', amount: dAmt }] });
+    setDAmt(0);
+  };
+  const clear = () => {
+    if (!confirmClear) { setConfirmClear(true); setTimeout(() => setConfirmClear(false), 3000); return; }
+    setLedger(blank()); setConfirmClear(false); say('New ledger ready');
+  };
+  const waHref = 'https://wa.me/?text=' + encodeURIComponent(shareText(ledger));
+  const card = 'rounded-2xl border border-neutral-200 bg-white p-4';
+  const field = 'w-full h-14 rounded-xl border border-neutral-300 bg-white px-4 text-lg font-semibold focus:border-green-600';
+
+  return html`<div class="space-y-4">
+    ${editing && html`<div class="rounded-xl bg-amber-50 text-amber-900 px-4 py-2 text-sm font-semibold">Editing a saved ledger. Tap Save Ledger to update it.</div>`}
+    <div class=${card}>
+      <div class="grid grid-cols-5 gap-3">
+        <div class="col-span-3">
+          <label class="text-sm font-semibold text-neutral-500">Customer name (optional)</label>
+          <input class=${field + ' mt-1'} placeholder="e.g. Mrs Ada" value=${ledger.customer} onInput=${e => set({ customer: e.target.value })} />
+        </div>
+        <div class="col-span-2">
+          <label class="text-sm font-semibold text-neutral-500">Date</label>
+          <input type="date" class=${field + ' mt-1 px-2 text-base'} value=${ledger.date} onChange=${e => set({ date: e.target.value || todayStr() })} />
+        </div>
+      </div>
+    </div>
+
+    <div class=${card}>
+      <div class="text-base font-extrabold mb-3">Add item</div>
+      <div class="space-y-3">
+        <input ref=${nameRef} class=${field} placeholder="Item name (Jeans, Polo, Hoodie)" value=${name}
+          onInput=${e => setName(e.target.value)} onKeyDown=${e => e.key === 'Enter' && priceRef.current.focus()} />
+        <div class="flex items-center gap-2">
+          <span class="text-2xl font-extrabold text-neutral-400 pl-1">₦</span>
+          <input ref=${priceRef} inputmode="numeric" class=${field} placeholder="Price" value=${price ? price.toLocaleString('en-US') : ''}
+            onInput=${e => setPrice(digits(e.target.value))} onKeyDown=${e => e.key === 'Enter' && addItem()} />
+        </div>
+        <button onClick=${addItem} class="w-full h-16 rounded-2xl bg-green-600 text-white text-xl font-extrabold shadow-sm">+ Add Item</button>
+        <button onClick=${() => setBulk('items')} class="w-full h-16 rounded-2xl border-2 border-green-600 text-green-700 text-xl font-extrabold">📋 Paste Bulk List</button>
+      </div>
+    </div>
+
+    <div class=${card}>
+      <div class="flex items-baseline justify-between mb-2">
+        <div class="text-base font-extrabold">Items</div>
+        <div class="text-sm font-semibold text-neutral-500">${ledger.items.length} added</div>
+      </div>
+      ${ledger.items.length === 0
+        ? html`<div class="py-6 text-center text-neutral-500 font-medium">No items yet. Type a name and price above, then tap Add Item.</div>`
+        : html`<div>
+          <div class="grid grid-cols-[2rem_1fr_7.5rem_2.75rem] gap-2 px-1 pb-2 text-sm font-bold text-neutral-500 border-b border-neutral-200">
+            <div>#</div><div>Item</div><div class="text-right">Price</div><div></div>
+          </div>
+          ${ledger.items.map((it, n) => html`<div key=${it.id} class="grid grid-cols-[2rem_1fr_7.5rem_2.75rem] gap-2 items-center px-1 py-1.5 border-b border-neutral-100">
+            <div class="text-neutral-500 font-semibold num">${n + 1}</div>
+            <div class="font-semibold text-lg break-words">${it.name}</div>
+            <${Money} value=${it.price} onChange=${v => set({ items: ledger.items.map(x => x.id === it.id ? { ...x, price: v } : x) })}
+              className="num w-full h-11 rounded-lg border border-transparent bg-neutral-50 px-2 text-right text-lg font-bold focus:border-green-600 focus:bg-white" />
+            <button aria-label=${'Delete ' + it.name} onClick=${() => set({ items: ledger.items.filter(x => x.id !== it.id) })}
+              class="h-11 w-11 rounded-lg bg-red-50 text-red-600 text-xl font-extrabold">✕</button>
+          </div>`)}
+          <div class="text-xs text-neutral-500 pt-2">Tap a price to change it.</div>
+        </div>`}
+    </div>
+
+    <div class=${card}>
+      <div class="text-base font-extrabold mb-3">Calculation</div>
+      <div class="flex items-center justify-between py-1">
+        <div class="text-lg font-bold">Sub-total</div>
+        <div class="num text-3xl font-extrabold text-green-700">${naira(c.sub)}</div>
+      </div>
+      <div class="mt-3 pt-3 border-t border-neutral-200">
+        <div class="text-sm font-semibold text-neutral-500 mb-2">Less: expenses / amount paid</div>
+        ${ledger.deds.map(d => html`<div key=${d.id} class="flex items-center justify-between gap-2 py-1.5">
+          <div class="font-bold text-lg text-red-600 break-words min-w-0">${d.label}</div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-xl font-extrabold text-red-600">-₦</span>
+            <${Money} value=${d.amount} onChange=${v => set({ deds: ledger.deds.map(x => x.id === d.id ? { ...x, amount: v } : x) })}
+              className="num w-28 h-11 rounded-lg border border-transparent bg-red-50 px-2 text-right text-lg font-extrabold text-red-600 focus:border-red-600 focus:bg-white" />
+            <button aria-label=${'Remove ' + d.label} onClick=${() => set({ deds: ledger.deds.filter(x => x.id !== d.id) })}
+              class="h-10 w-10 rounded-lg bg-red-50 text-red-600 font-extrabold">✕</button>
+          </div>
+        </div>`)}
+        <div class="grid grid-cols-5 gap-2 mt-2">
+          <input class=${field + ' col-span-2 !text-base'} value=${dLabel} onInput=${e => setDLabel(e.target.value)} placeholder="Name e.g. Ajo" />
+          <input inputmode="numeric" class=${field + ' col-span-2 !text-base'} placeholder="Amount" value=${dAmt ? dAmt.toLocaleString('en-US') : ''}
+            onInput=${e => setDAmt(digits(e.target.value))} onKeyDown=${e => e.key === 'Enter' && addDed()} />
+          <button onClick=${addDed} class="h-14 rounded-xl bg-red-600 text-white text-base font-extrabold">Add</button>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-3">
+          ${['Expenses', 'Deposit', 'Paid', 'Ajo', 'Transport', 'Delivery'].map(t => html`<button key=${t} onClick=${() => setDLabel(t)}
+            class=${'shrink-0 h-9 px-4 rounded-full text-sm font-bold ' + (dLabel === t ? 'bg-red-600 text-white' : 'bg-red-50 text-red-600')}>${t}</button>`)}
+        </div>
+      </div>
+      <button onClick=${() => setBulk('deds')} class="w-full h-12 mt-3 rounded-xl border-2 border-red-300 text-red-600 font-extrabold">📋 Paste Bulk Deductions</button>
+      <div class="flex items-center justify-between mt-4 py-1">
+        <div class="text-lg font-bold">Total Deductions</div>
+        <div class="num text-2xl font-extrabold text-red-600">-${naira(c.less)}</div>
+      </div>
+      <div class=${'mt-2 rounded-2xl p-4 text-center ' + (c.bal >= 0 ? 'bg-green-50' : 'bg-red-50')}>
+        <div class=${'text-sm font-bold ' + (c.bal >= 0 ? 'text-green-800' : 'text-red-700')}>${c.bal >= 0 ? 'Balance Remaining' : 'Overpaid by'}</div>
+        <div class=${'num text-5xl font-extrabold mt-1 ' + (c.bal >= 0 ? 'text-green-700' : 'text-red-600')}>${naira(Math.abs(c.bal))}</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 pb-4">
+      <button onClick=${onSave} class="h-16 rounded-2xl bg-green-600 text-white text-lg font-extrabold">Save Ledger</button>
+      <a href=${waHref} target="_blank" rel="noopener noreferrer" class="h-16 rounded-2xl bg-[#25D366] text-white text-lg font-extrabold flex items-center justify-center text-center leading-tight">Share on WhatsApp</a>
+      <button onClick=${() => makePdf(ledger, say)} class="h-16 rounded-2xl border-2 border-neutral-800 text-neutral-900 text-lg font-extrabold">Download PDF</button>
+      <button onClick=${clear} class=${'h-16 rounded-2xl text-lg font-extrabold ' + (confirmClear ? 'bg-red-600 text-white' : 'border-2 border-red-300 text-red-600')}>${confirmClear ? 'Tap again to clear' : 'Clear / New Ledger'}</button>
+    </div>
+    ${bulk && html`<${Bulk} kind=${bulk} onClose=${() => setBulk(null)} onAdd=${rows => {
+      if (bulk === 'items') set({ items: [...ledger.items, ...rows.map(r => ({ id: uid(), name: r.name.trim() || 'Item', price: r.price }))] });
+      else set({ deds: [...ledger.deds, ...rows.map(r => ({ id: uid(), label: r.name.trim() || 'Expenses', amount: r.price }))] });
+      say(rows.length + (bulk === 'items' ? ' items added' : ' deductions added'));
+      setBulk(null);
+    }} />`}
+  </div>`;
+}
+
+function Saved({ saved, onOpen, onDelete }) {
+  const [q, setQ] = useState('');
+  const [date, setDate] = useState('');
+  const [sure, setSure] = useState(null);
+  const list = useMemo(() => saved
+    .filter(l => (l.customer || '').toLowerCase().includes(q.trim().toLowerCase()))
+    .filter(l => !date || l.date === date)
+    .sort((a, b) => (b.date + b.updated).localeCompare(a.date + a.updated)), [saved, q, date]);
+  const field = 'w-full h-14 rounded-xl border border-neutral-300 bg-white px-4 text-lg font-semibold focus:border-green-600';
+  return html`<div class="space-y-3">
+    <input class=${field} placeholder="Search by customer name" value=${q} onInput=${e => setQ(e.target.value)} />
+    <div class="flex gap-2">
+      <input type="date" class=${field + ' text-base'} value=${date} onChange=${e => setDate(e.target.value)} />
+      ${date && html`<button onClick=${() => setDate('')} class="shrink-0 h-14 px-4 rounded-xl bg-neutral-100 font-bold">Clear</button>`}
+    </div>
+    ${saved.length === 0 && html`<div class="py-12 text-center text-neutral-500 font-medium">No saved ledgers yet. Build one on the New Ledger tab and tap Save Ledger.</div>`}
+    ${saved.length > 0 && list.length === 0 && html`<div class="py-12 text-center text-neutral-500 font-medium">No ledger matches. Try a different name or date.</div>`}
+    ${list.map(l => { const c = calc(l); return html`<div key=${l.id} class="rounded-2xl border border-neutral-200 p-4">
+      <button class="w-full text-left" onClick=${() => onOpen(l)}>
+        <div class="flex items-start justify-between gap-2">
+          <div class="text-xl font-extrabold break-words min-w-0">${l.customer || 'No name'}</div>
+          <div class="text-sm font-semibold text-neutral-500 shrink-0 pt-1">${prettyDate(l.date)}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+          <div><div class="text-xs font-bold text-neutral-500">Total</div><div class="num text-xl font-extrabold text-green-700">${naira(c.sub)}</div></div>
+          <div><div class="text-xs font-bold text-neutral-500">Balance</div><div class=${'num text-xl font-extrabold ' + (c.bal > 0 ? 'text-red-600' : 'text-green-700')}>${naira(c.bal)}</div></div>
+        </div>
+      </button>
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button onClick=${() => onOpen(l)} class="h-12 rounded-xl bg-green-50 text-green-700 font-extrabold">Open / Edit</button>
+        <button onClick=${() => { if (sure === l.id) { onDelete(l.id); setSure(null); } else { setSure(l.id); setTimeout(() => setSure(s => s === l.id ? null : s), 3000); } }}
+          class=${'h-12 rounded-xl font-extrabold ' + (sure === l.id ? 'bg-red-600 text-white' : 'bg-red-50 text-red-600')}>${sure === l.id ? 'Tap again to delete' : 'Delete'}</button>
+      </div>
+    </div>`; })}
+  </div>`;
+}
+
+function App() {
+  const [tab, setTab] = useState('new');
+  const [ledger, setLedger] = useState(() => read('el_draft', null) || blank());
+  const [saved, setSaved] = useState(() => read('el_saved', []));
+  const [toast, setToast] = useState('');
+  const tRef = useRef();
+  const say = m => { setToast(m); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(''), 2200); };
+  useEffect(() => { write('el_draft', ledger); }, [ledger]);
+
+  const save = () => {
+    if (!ledger.items.length) { say('Add at least one item first'); return; }
+    const id = ledger.id || uid();
+    const rec = { ...ledger, id, updated: new Date().toISOString() };
+    const next = saved.some(s => s.id === id) ? saved.map(s => s.id === id ? rec : s) : [rec, ...saved];
+    setSaved(next); write('el_saved', next); setLedger(rec);
+    say('Ledger saved');
+  };
+  const del = id => {
+    const next = saved.filter(s => s.id !== id);
+    setSaved(next); write('el_saved', next);
+    if (ledger.id === id) setLedger({ ...ledger, id: null });
+    say('Ledger deleted');
+  };
+  const open = l => { setLedger(JSON.parse(JSON.stringify(l))); setTab('new'); window.scrollTo(0, 0); };
+  const editing = !!ledger.id && saved.some(s => s.id === ledger.id);
+
+  const tabBtn = (id, label) => html`<button onClick=${() => { setTab(id); window.scrollTo(0, 0); }}
+    class=${'flex-1 h-14 text-lg font-extrabold ' + (tab === id ? 'text-green-700 border-t-4 border-green-600' : 'text-neutral-500 border-t-4 border-transparent')}>${label}${id === 'saved' && saved.length ? ` (${saved.length})` : ''}</button>`;
+
+  return html`<div class="max-w-xl mx-auto px-4 pt-4 pb-28">
+    <div class="flex items-center justify-between mb-4">
+      <div class="text-3xl font-extrabold tracking-tight">Easy <span class="text-green-600">Ledger</span></div>
+      ${tab === 'new' && html`<div class="text-sm font-semibold text-neutral-500">${editing ? 'Editing' : 'New'}</div>`}
+    </div>
+    ${tab === 'new'
+      ? html`<${Editor} ledger=${ledger} setLedger=${setLedger} onSave=${save} say=${say} editing=${editing} />`
+      : html`<${Saved} saved=${saved} onOpen=${open} onDelete=${del} />`}
+    ${toast && html`<div class="fixed left-1/2 -translate-x-1/2 bottom-24 z-30 bg-neutral-900 text-white px-5 py-3 rounded-full font-bold shadow-lg max-w-[90%] text-center">${toast}</div>`}
+    <nav class="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-neutral-200" style=${{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div class="max-w-xl mx-auto flex">${tabBtn('new', 'New Ledger')}${tabBtn('saved', 'Saved')}</div>
+    </nav>
+  </div>`;
+}
+
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+</script>
+</body>
+</html>
