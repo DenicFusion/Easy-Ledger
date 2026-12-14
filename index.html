@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>Easy Ledger</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#16a34a">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b110e" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
@@ -27,6 +28,46 @@
   .num { font-variant-numeric: tabular-nums; }
   button:active { transform: scale(.98); }
   button:focus-visible, input:focus-visible { outline: 3px solid #16a34a55; outline-offset: 1px; }
+
+  html, body { background: #f3f6f4; }
+  header.app { position: sticky; top: 0; z-index: 15; border-bottom: 1px solid #e3e9e5; }
+  .shadow-sm { box-shadow: 0 1px 2px rgba(16,24,20,.05), 0 8px 20px rgba(16,24,20,.05); }
+  html, body { max-width: 100%; overflow-x: clip; }
+  input, textarea, button, a { max-width: 100%; }
+  button.h-16, a.h-16 { height: 3.5rem; border-radius: 9999px !important; font-size: 1rem !important; font-weight: 700; padding-left: .75rem; padding-right: .75rem; }
+  button.h-16.text-white, a.h-16.text-white { box-shadow: 0 4px 12px rgba(16,24,20,.16); }
+  button.h-12, button.h-14, button.rounded-lg { border-radius: 9999px !important; }
+  input, textarea { border-radius: .85rem !important; }
+  .rounded-2xl { border-radius: 1.1rem !important; }
+  .sumbar { position: sticky; top: 4rem; z-index: 14; border-bottom: 1px solid #e3e9e5; box-shadow: 0 6px 14px rgba(16,24,20,.05); }
+  .bal-big { font-size: clamp(1.75rem, 9vw, 2.5rem); line-height: 1.1; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; }
+    html, body { background: #0b110e; color: #e8efe9; }
+    input::placeholder, textarea::placeholder { color: #6f8077; }
+    header.app, .sumbar { border-bottom-color: #22302a; }
+    :root .bg-white { background-color: #141c18 !important; }
+    :root input, :root textarea { background-color: #0d1411 !important; }
+    :root .border-neutral-100, :root .border-neutral-200 { border-color: #25322b !important; }
+    :root .border-neutral-300 { border-color: #364840 !important; }
+    :root .text-neutral-400 { color: #6f8077 !important; }
+    :root .text-neutral-500 { color: #93a39a !important; }
+    :root .text-neutral-900 { color: #f1f6f2 !important; }
+    :root .bg-neutral-50, :root .bg-neutral-100 { background-color: #1c2722 !important; }
+    :root .bg-neutral-200 { background-color: #26322b !important; }
+    :root .bg-neutral-900 { background-color: #e8efe9 !important; color: #0b110e !important; }
+    :root .border-neutral-800 { border-color: #8aa093 !important; }
+    :root .bg-green-50 { background-color: #0e2a1a !important; }
+    :root .text-green-700, :root .text-green-800 { color: #4ade80 !important; }
+    :root .bg-red-50 { background-color: #321416 !important; }
+    :root .text-red-600, :root .text-red-700 { color: #ff7b7b !important; }
+    :root .border-red-300 { border-color: #7f2a2a !important; }
+    :root .bg-amber-50, :root .bg-yellow-50, :root .bg-yellow-100 { background-color: #2a2410 !important; }
+    :root .text-amber-900, :root .text-yellow-800, :root .text-yellow-900 { color: #fcd34d !important; }
+    :root .border-yellow-400 { border-color: #a58a1c !important; }
+    :root .bg-green-600 { background-color: #22c55e !important; color: #04210f !important; }
+    :root .border-green-600 { border-color: #22c55e !important; }
+  }
 </style>
 </head>
 <body>
@@ -184,20 +225,20 @@ function Editor({ ledger, setLedger, onSave, say, editing }) {
     setLedger(blank()); setConfirmClear(false); say('New ledger ready');
   };
   const waHref = 'https://wa.me/?text=' + encodeURIComponent(shareText(ledger));
-  const card = 'rounded-2xl border border-neutral-200 bg-white p-4';
-  const field = 'w-full h-14 rounded-xl border border-neutral-300 bg-white px-4 text-lg font-semibold focus:border-green-600';
+  const card = 'rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm';
+  const field = 'w-full min-w-0 h-12 rounded-xl border border-neutral-300 bg-white px-3 text-base font-semibold focus:border-green-600';
 
   return html`<div class="space-y-4">
     ${editing && html`<div class="rounded-xl bg-amber-50 text-amber-900 px-4 py-2 text-sm font-semibold">Editing a saved ledger. Tap Save Ledger to update it.</div>`}
     <div class=${card}>
-      <div class="grid grid-cols-5 gap-3">
-        <div class="col-span-3">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="min-w-0">
           <label class="text-sm font-semibold text-neutral-500">Customer name (optional)</label>
           <input class=${field + ' mt-1'} placeholder="e.g. Mrs Ada" value=${ledger.customer} onInput=${e => set({ customer: e.target.value })} />
         </div>
-        <div class="col-span-2">
+        <div class="min-w-0">
           <label class="text-sm font-semibold text-neutral-500">Date</label>
-          <input type="date" class=${field + ' mt-1 px-2 text-base'} value=${ledger.date} onChange=${e => set({ date: e.target.value || todayStr() })} />
+          <input type="date" class=${field + ' mt-1 px-2 !text-sm'} value=${ledger.date} onChange=${e => set({ date: e.target.value || todayStr() })} />
         </div>
       </div>
     </div>
@@ -225,14 +266,14 @@ function Editor({ ledger, setLedger, onSave, say, editing }) {
       ${ledger.items.length === 0
         ? html`<div class="py-6 text-center text-neutral-500 font-medium">No items yet. Type a name and price above, then tap Add Item.</div>`
         : html`<div>
-          <div class="grid grid-cols-[2rem_1fr_7.5rem_2.75rem] gap-2 px-1 pb-2 text-sm font-bold text-neutral-500 border-b border-neutral-200">
+          <div class="grid grid-cols-[1.5rem_1fr_6rem_2.75rem] gap-2 px-1 pb-2 text-sm font-bold text-neutral-500 border-b border-neutral-200">
             <div>#</div><div>Item</div><div class="text-right">Price</div><div></div>
           </div>
-          ${ledger.items.map((it, n) => html`<div key=${it.id} class="grid grid-cols-[2rem_1fr_7.5rem_2.75rem] gap-2 items-center px-1 py-1.5 border-b border-neutral-100">
+          ${ledger.items.map((it, n) => html`<div key=${it.id} class="grid grid-cols-[1.5rem_1fr_6rem_2.75rem] gap-2 items-center px-1 py-1.5 border-b border-neutral-100">
             <div class="text-neutral-500 font-semibold num">${n + 1}</div>
             <div class="font-semibold text-lg break-words">${it.name}</div>
             <${Money} value=${it.price} onChange=${v => set({ items: ledger.items.map(x => x.id === it.id ? { ...x, price: v } : x) })}
-              className="num w-full h-11 rounded-lg border border-transparent bg-neutral-50 px-2 text-right text-lg font-bold focus:border-green-600 focus:bg-white" />
+              className="num w-full h-11 rounded-lg border border-transparent bg-neutral-50 px-2 text-right text-base font-bold focus:border-green-600 focus:bg-white" />
             <button aria-label=${'Delete ' + it.name} onClick=${() => set({ items: ledger.items.filter(x => x.id !== it.id) })}
               class="h-11 w-11 rounded-lg bg-red-50 text-red-600 text-xl font-extrabold">✕</button>
           </div>`)}
@@ -244,7 +285,7 @@ function Editor({ ledger, setLedger, onSave, say, editing }) {
       <div class="text-base font-extrabold mb-3">Calculation</div>
       <div class="flex items-center justify-between py-1">
         <div class="text-lg font-bold">Sub-total</div>
-        <div class="num text-3xl font-extrabold text-green-700">${naira(c.sub)}</div>
+        <div class="num text-2xl font-extrabold text-green-700">${naira(c.sub)}</div>
       </div>
       <div class="mt-3 pt-3 border-t border-neutral-200">
         <div class="text-sm font-semibold text-neutral-500 mb-2">Less: expenses / amount paid</div>
@@ -253,7 +294,7 @@ function Editor({ ledger, setLedger, onSave, say, editing }) {
           <div class="flex items-center gap-2 shrink-0">
             <span class="text-xl font-extrabold text-red-600">-₦</span>
             <${Money} value=${d.amount} onChange=${v => set({ deds: ledger.deds.map(x => x.id === d.id ? { ...x, amount: v } : x) })}
-              className="num w-28 h-11 rounded-lg border border-transparent bg-red-50 px-2 text-right text-lg font-extrabold text-red-600 focus:border-red-600 focus:bg-white" />
+              className="num w-24 h-11 rounded-lg border border-transparent bg-red-50 px-2 text-right text-base font-extrabold text-red-600 focus:border-red-600 focus:bg-white" />
             <button aria-label=${'Remove ' + d.label} onClick=${() => set({ deds: ledger.deds.filter(x => x.id !== d.id) })}
               class="h-10 w-10 rounded-lg bg-red-50 text-red-600 font-extrabold">✕</button>
           </div>
@@ -276,7 +317,7 @@ function Editor({ ledger, setLedger, onSave, say, editing }) {
       </div>
       <div class=${'mt-2 rounded-2xl p-4 text-center ' + (c.bal >= 0 ? 'bg-green-50' : 'bg-red-50')}>
         <div class=${'text-sm font-bold ' + (c.bal >= 0 ? 'text-green-800' : 'text-red-700')}>${c.bal >= 0 ? 'Balance Remaining' : 'Overpaid by'}</div>
-        <div class=${'num text-5xl font-extrabold mt-1 ' + (c.bal >= 0 ? 'text-green-700' : 'text-red-600')}>${naira(Math.abs(c.bal))}</div>
+        <div class=${'num bal-big font-extrabold mt-1 ' + (c.bal >= 0 ? 'text-green-700' : 'text-red-600')}>${naira(Math.abs(c.bal))}</div>
       </div>
     </div>
 
@@ -303,7 +344,7 @@ function Saved({ saved, onOpen, onDelete }) {
     .filter(l => (l.customer || '').toLowerCase().includes(q.trim().toLowerCase()))
     .filter(l => !date || l.date === date)
     .sort((a, b) => (b.date + b.updated).localeCompare(a.date + a.updated)), [saved, q, date]);
-  const field = 'w-full h-14 rounded-xl border border-neutral-300 bg-white px-4 text-lg font-semibold focus:border-green-600';
+  const field = 'w-full min-w-0 h-12 rounded-xl border border-neutral-300 bg-white px-3 text-base font-semibold focus:border-green-600';
   return html`<div class="space-y-3">
     <input class=${field} placeholder="Search by customer name" value=${q} onInput=${e => setQ(e.target.value)} />
     <div class="flex gap-2">
@@ -312,7 +353,7 @@ function Saved({ saved, onOpen, onDelete }) {
     </div>
     ${saved.length === 0 && html`<div class="py-12 text-center text-neutral-500 font-medium">No saved ledgers yet. Build one on the New Ledger tab and tap Save Ledger.</div>`}
     ${saved.length > 0 && list.length === 0 && html`<div class="py-12 text-center text-neutral-500 font-medium">No ledger matches. Try a different name or date.</div>`}
-    ${list.map(l => { const c = calc(l); return html`<div key=${l.id} class="rounded-2xl border border-neutral-200 p-4">
+    ${list.map(l => { const c = calc(l); return html`<div key=${l.id} class="rounded-2xl border border-neutral-200 bg-white shadow-sm p-4">
       <button class="w-full text-left" onClick=${() => onOpen(l)}>
         <div class="flex items-start justify-between gap-2">
           <div class="text-xl font-extrabold break-words min-w-0">${l.customer || 'No name'}</div>
@@ -337,9 +378,16 @@ function App() {
   const [ledger, setLedger] = useState(() => read('el_draft', null) || blank());
   const [saved, setSaved] = useState(() => read('el_saved', []));
   const [toast, setToast] = useState('');
+  const [update, setUpdate] = useState(false);
   const tRef = useRef();
   const say = m => { setToast(m); clearTimeout(tRef.current); tRef.current = setTimeout(() => setToast(''), 2200); };
   useEffect(() => { write('el_draft', ledger); }, [ledger]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const on = ev => { if (ev.data && ev.data.type === 'update-ready') setUpdate(true); };
+    navigator.serviceWorker.addEventListener('message', on);
+    return () => navigator.serviceWorker.removeEventListener('message', on);
+  }, []);
 
   const save = () => {
     if (!ledger.items.length) { say('Add at least one item first'); return; }
@@ -357,15 +405,35 @@ function App() {
   };
   const open = l => { setLedger(JSON.parse(JSON.stringify(l))); setTab('new'); window.scrollTo(0, 0); };
   const editing = !!ledger.id && saved.some(s => s.id === ledger.id);
+  const sc = calc(ledger);
 
   const tabBtn = (id, label) => html`<button onClick=${() => { setTab(id); window.scrollTo(0, 0); }}
     class=${'flex-1 h-14 text-lg font-extrabold ' + (tab === id ? 'text-green-700 border-t-4 border-green-600' : 'text-neutral-500 border-t-4 border-transparent')}>${label}${id === 'saved' && saved.length ? ` (${saved.length})` : ''}</button>`;
 
-  return html`<div class="max-w-xl mx-auto px-4 pt-4 pb-28">
-    <div class="flex items-center justify-between mb-4">
-      <div class="text-3xl font-extrabold tracking-tight">Easy <span class="text-green-600">Ledger</span></div>
-      ${tab === 'new' && html`<div class="text-sm font-semibold text-neutral-500">${editing ? 'Editing' : 'New'}</div>`}
-    </div>
+  return html`<div>
+    ${update && html`<button onClick=${() => location.reload()} class="fixed top-0 inset-x-0 z-50 bg-green-600 text-white text-sm font-bold px-4 pb-3 text-center" style=${{ paddingTop: 'calc(.75rem + env(safe-area-inset-top, 0px))' }}>New version is ready, tap to load it</button>`}
+    <header class="app bg-white">
+      <div class="max-w-xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="h-10 w-10 rounded-xl bg-green-600 text-white grid place-items-center text-xl font-extrabold">₦</div>
+          <div class="text-2xl font-extrabold tracking-tight">Easy <span class="text-green-600">Ledger</span></div>
+        </div>
+        ${tab === 'new' && html`<span class="rounded-full px-3 py-1 text-sm font-bold bg-green-50 text-green-700">${editing ? 'Editing' : 'New'}</span>`}
+      </div>
+    </header>
+    ${tab === 'new' && html`<div class="sumbar bg-white">
+      <div class="max-w-xl mx-auto px-4 py-2 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-neutral-500">${sc.bal >= 0 ? 'Balance Remaining' : 'Overpaid by'}</div>
+          <div class=${'num text-2xl font-extrabold leading-tight ' + (sc.bal >= 0 ? 'text-green-700' : 'text-red-600')}>${naira(Math.abs(sc.bal))}</div>
+        </div>
+        <div class="text-right shrink-0 text-xs font-bold text-neutral-500 leading-5">
+          <div>Sub-total <span class="num text-green-700">${naira(sc.sub)}</span></div>
+          <div>Less <span class="num text-red-600">-${naira(sc.less)}</span></div>
+        </div>
+      </div>
+    </div>`}
+    <main class="max-w-xl mx-auto px-4 pt-4 pb-32">
     ${tab === 'new'
       ? html`<${Editor} ledger=${ledger} setLedger=${setLedger} onSave=${save} say=${say} editing=${editing} />`
       : html`<${Saved} saved=${saved} onOpen=${open} onDelete=${del} />`}
@@ -373,6 +441,7 @@ function App() {
     <nav class="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-neutral-200" style=${{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
       <div class="max-w-xl mx-auto flex">${tabBtn('new', 'New Ledger')}${tabBtn('saved', 'Saved')}</div>
     </nav>
+    </main>
   </div>`;
 }
 
