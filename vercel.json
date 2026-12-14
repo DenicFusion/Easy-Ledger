@@ -4,5 +4,12 @@
       "source": "/.well-known/assetlinks.json",
       "headers": [{ "key": "Content-Type", "value": "application/json" }]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/download",
+      "destination": "https://github.com/DenicFusion/Easy-Ledger/releases/latest/download/Easy.Ledger.apk",
+      "permanent": false
+    }
   ]
 }
